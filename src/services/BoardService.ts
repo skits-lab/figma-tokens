@@ -8,8 +8,6 @@ import FigmaApiService from './FigmaApiService'
 import { log } from './LogService'
 import TokenService from './TokenService'
 
-const OUTPUT_TRANSFORM_GROUP_NODES: FigmaNodeType[] = ['COMPONENT_SET', 'GROUP']
-
 export default class BoardService {
   figmaApi: FigmaApiService
   tokens: TokenService
@@ -86,8 +84,8 @@ export default class BoardService {
   /**
    * Builds an array of `TokenData` objects from a given Figma node.
    *
-   * Each `node.type` type is handled differently. Currently supported node types are:
-   *  - 'COMPONENT_SET'
+   * COMPONENT_SET and GROUP provide child tokens. FRAME and RECTANGLE provide
+   * individual tokens. Skip other nodes so annotations can share the frame.
    *
    * @param node - The Figma node
    * @param valueCallback - callback function that provides 'child' node where token values are read
@@ -104,18 +102,11 @@ export default class BoardService {
     valueCallback: (child: FigmaNode) => string | number
   ) {
     let tokens: TokenData[] = []
-    const groupName = toCamelCase(node.name.toLowerCase())
-
-    if (
-      this.tokensConfig.outputTransform === 'group' &&
-      OUTPUT_TRANSFORM_GROUP_NODES.includes(node.type) == false
-    ) {
-      log.warn(logMessages.unsupportedNodeTypeForGroup(node.type, node.name))
-    }
 
     switch (node.type) {
       case 'COMPONENT_SET':
       case 'GROUP': {
+        const groupName = toCamelCase(node.name.toLowerCase())
         node.children.map((child) => {
           const { name, property } = this.getNodeNameData(child.name)
           const value = valueCallback(child)
@@ -132,6 +123,10 @@ export default class BoardService {
 
       case 'FRAME':
       case 'RECTANGLE': {
+        if (this.tokensConfig.outputTransform === 'group') {
+          log.warn(logMessages.unsupportedNodeTypeForGroup(node.type, node.name))
+        }
+
         const { name, property } = this.getNodeNameData(node.name)
         const value = valueCallback(node)
 
@@ -145,7 +140,7 @@ export default class BoardService {
       }
 
       default:
-        throw new Error(log.messages.unsupportedNodeType(node.type))
+        log.warn(log.messages.unsupportedNodeType(node.type))
     }
 
     return tokens
